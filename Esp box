@@ -1,0 +1,115 @@
+-- ESP Box Separado (Drawing API)
+local function ESP_Box(on)
+    -- Verificar se Drawing API está disponível
+    local hasDrawing = pcall(function() 
+        local t = Drawing.new("Square"); 
+        t:Remove() 
+    end)
+    
+    if not hasDrawing then
+        print("ESP Box não disponível - seu executor não suporta Drawing API")
+        return
+    end
+    
+    if not on then
+        -- Desativar ESP Box
+        if _G.BedolBoxDrawings then
+            for _,drawings in pairs(_G.BedolBoxDrawings) do
+                for _,d in pairs(drawings) do 
+                    if d.Remove then d:Remove() end 
+                end
+            end
+            _G.BedolBoxDrawings = {}
+        end
+        game:GetService("RunService"):UnbindFromRenderStep("BedolBoxEsp")
+        return
+    end
+    
+    -- Inicializar variáveis
+    local players = game:GetService("Players")
+    local lp = players.LocalPlayer
+    local camera = workspace.CurrentCamera
+    local runService = game:GetService("RunService")
+    
+    if not _G.BedolBoxDrawings then 
+        _G.BedolBoxDrawings = {} 
+    end
+    
+    local espCache = _G.BedolBoxDrawings
+    
+    -- Função para criar ESP
+    local function createEsp(player)
+        if espCache[player] then return end
+        
+        local drawings = {}
+        drawings.box = Drawing.new("Square")
+        drawings.box.Thickness = 1
+        drawings.box.Filled = false
+        drawings.box.Color = Color3.fromRGB(255,0,0)
+        drawings.box.Visible = false
+        
+        drawings.boxoutline = Drawing.new("Square")
+        drawings.boxoutline.Thickness = 3
+        drawings.boxoutline.Filled = false
+        drawings.boxoutline.Color = Color3.fromRGB(0,0,0)
+        drawings.boxoutline.Visible = false
+        
+        espCache[player] = drawings
+    end
+    
+    -- Função para atualizar ESP
+    local function updateEsp(player, esp)
+        local character = player.Character
+        if character and character.PrimaryPart then
+            local position, onscreen = camera:WorldToViewportPoint(character.PrimaryPart.Position)
+            esp.box.Visible = onscreen
+            esp.boxoutline.Visible = onscreen
+            
+            if onscreen then
+                local width, height = 40, 60
+                local x, y = position.X, position.Y
+                esp.box.Size = Vector2.new(width, height)
+                esp.box.Position = Vector2.new(x - width / 2, y - height / 2)
+                esp.box.Color = Color3.fromRGB(255,0,0)
+                esp.boxoutline.Size = esp.box.Size
+                esp.boxoutline.Position = esp.box.Position
+            end
+        else
+            esp.box.Visible = false
+            esp.boxoutline.Visible = false
+        end
+    end
+    
+    -- Função para remover ESP
+    local function removeEsp(player)
+        local drawings = espCache[player]
+        if drawings then
+            for _,d in pairs(drawings) do 
+                if d.Remove then d:Remove() end 
+            end
+            espCache[player] = nil
+        end
+    end
+    
+    -- Aplicar para jogadores existentes
+    for _,plr in pairs(players:GetPlayers()) do
+        if plr ~= lp then 
+            createEsp(plr) 
+        end
+    end
+    
+    -- Conectar eventos
+    players.PlayerAdded:Connect(createEsp)
+    players.PlayerRemoving:Connect(removeEsp)
+    
+    -- Loop de atualização
+    runService:BindToRenderStep("BedolBoxEsp", Enum.RenderPriority.Camera.Value, function()
+        for plr,drawings in pairs(espCache) do
+            if drawings and plr ~= lp then
+                updateEsp(plr, drawings)
+            end
+        end
+    end)
+end
+
+return ESP_Box
